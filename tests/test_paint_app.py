@@ -1,5 +1,5 @@
 import tkinter as tk
-from ../paint_app import SimplePaintApp
+from paint_app import SimplePaintApp
 
 
 class DummyEvent:
