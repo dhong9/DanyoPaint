@@ -3,6 +3,54 @@ from tkinter import colorchooser, filedialog
 from PIL import Image, ImageDraw, ImageTk
 
 
+class ToolTip:
+    def __init__(self, widget, text, delay=400):
+        self.widget = widget
+        self.text = text
+        self.delay = delay
+        self.tip_window = None
+        self.after_id = None
+
+        widget.bind("<Enter>", self._schedule, add="+")
+        widget.bind("<Leave>", self._hide, add="+")
+        widget.bind("<ButtonPress>", self._hide, add="+")
+
+    def _schedule(self, _event=None):
+        self._cancel()
+        self.after_id = self.widget.after(self.delay, self._show)
+
+    def _cancel(self):
+        if self.after_id is not None:
+            self.widget.after_cancel(self.after_id)
+            self.after_id = None
+
+    def _show(self):
+        if self.tip_window is not None:
+            return
+        x = self.widget.winfo_rootx() + 6
+        y = self.widget.winfo_rooty() + self.widget.winfo_height() + 4
+
+        self.tip_window = tk.Toplevel(self.widget)
+        self.tip_window.wm_overrideredirect(True)
+        self.tip_window.wm_geometry(f"+{x}+{y}")
+
+        label = tk.Label(
+            self.tip_window,
+            text=self.text,
+            bg="#222222",
+            fg="#ffffff",
+            font=("TkDefaultFont", 9),
+            padx=6,
+            pady=2,
+        )
+        label.pack()
+
+    def _hide(self, _event=None):
+        self._cancel()
+        if self.tip_window is not None:
+            self.tip_window.destroy()
+            self.tip_window = None
+
 class SimplePaintApp:
     def __init__(self, root):
         self.root = root
@@ -29,7 +77,7 @@ class SimplePaintApp:
         self._build_toolbar()
         self._build_canvas()
         self.set_tool(self.tool)
-
+    
     def _make_icon(self, name, size=24):
         img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
         d = ImageDraw.Draw(img)
@@ -61,13 +109,19 @@ class SimplePaintApp:
         names = ["brush", "eraser", "line", "rectangle", "oval", "color", "clear", "save"]
         for name in names:
             self.icons[name] = self._make_icon(name)
-
+    
     def _build_toolbar(self):
         toolbar = tk.Frame(self.root, bg="#f0f0f0", padx=6, pady=6)
         toolbar.pack(side=tk.TOP, fill=tk.X)
 
-        tools = ["brush", "eraser", "line", "rectangle", "oval"]
-        for tool_name in tools:
+        tools = [
+            ("brush", "Brush"),
+            ("eraser", "Eraser"),
+            ("line", "Line"),
+            ("rectangle", "Rectangle"),
+            ("oval", "Oval"),
+        ]
+        for tool_name, tip_text in tools:
             btn = tk.Button(
                 toolbar,
                 image=self.icons[tool_name],
@@ -78,21 +132,25 @@ class SimplePaintApp:
                 activebackground="#d0d7de",
             )
             btn.pack(side=tk.LEFT, padx=2)
+            ToolTip(btn, tip_text)
             self.tool_buttons[tool_name] = btn
 
-        tk.Button(
+        color_btn = tk.Button(
             toolbar,
             image=self.icons["color"],
             command=self.choose_color,
             width=32,
             height=32,
             bg="#e8e8e8",
-        ).pack(side=tk.LEFT, padx=(10, 2))
+        )
+        color_btn.pack(side=tk.LEFT, padx=(10, 2))
+        ToolTip(color_btn, "Choose Color")
 
         self.color_swatch = tk.Label(
             toolbar, bg=self.brush_color, width=3, height=2, relief=tk.SUNKEN, borderwidth=1
         )
         self.color_swatch.pack(side=tk.LEFT, padx=2)
+        ToolTip(self.color_swatch, "Active Color")
 
         tk.Label(toolbar, text="Size:", bg="#f0f0f0").pack(side=tk.LEFT, padx=(10, 2))
         self.size_scale = tk.Scale(
@@ -106,25 +164,30 @@ class SimplePaintApp:
         )
         self.size_scale.set(self.brush_size)
         self.size_scale.pack(side=tk.LEFT)
+        ToolTip(self.size_scale, "Brush Size (1–40 px)")
 
-        tk.Button(
+        clear_btn = tk.Button(
             toolbar,
             image=self.icons["clear"],
             command=self.clear_canvas,
             width=32,
             height=32,
             bg="#e8e8e8",
-        ).pack(side=tk.LEFT, padx=(10, 2))
+        )
+        clear_btn.pack(side=tk.LEFT, padx=(10, 2))
+        ToolTip(clear_btn, "Clear Canvas")
 
-        tk.Button(
+        save_btn = tk.Button(
             toolbar,
             image=self.icons["save"],
             command=self.save_image,
             width=32,
             height=32,
             bg="#e8e8e8",
-        ).pack(side=tk.LEFT, padx=2)
-
+        )
+        save_btn.pack(side=tk.LEFT, padx=2)
+        ToolTip(save_btn, "Save Image")
+    
     def _build_canvas(self):
         self.canvas = tk.Canvas(
             self.root,
@@ -160,7 +223,7 @@ class SimplePaintApp:
 
     def _active_color(self):
         return self.bg_color if self.tool == "eraser" else self.brush_color
-
+    
     def on_press(self, event):
         self.start_x = event.x
         self.start_y = event.y
@@ -215,7 +278,7 @@ class SimplePaintApp:
 
         self.start_x = None
         self.start_y = None
-
+    
     def _draw_shape_preview(self, x1, y1):
         if self.preview_id is not None:
             self.canvas.delete(self.preview_id)
