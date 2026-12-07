@@ -133,3 +133,27 @@ def test_fill_bucket_and_undo():
     assert app.image.getpixel((100, 100)) == (255, 255, 255)
 
     root.destroy()
+
+def test_shape_outline_and_fill_toggle():
+    root = tk.Tk()
+    app = SimplePaintApp(root)
+
+    app.set_tool("rectangle")
+    app.brush_color = "#000000"
+    app.fill_color = "#ff0000"
+    app.brush_size = 2
+
+    # Outline-only mode (default)
+    app.on_press(DummyEvent(20, 20))
+    app.on_release(DummyEvent(80, 80))
+    assert app.image.getpixel((50, 50)) == (255, 255, 255)  # Interior stays white
+
+    # Toggle fill on
+    app.toggle_shape_fill()
+    assert app.fill_shapes is True
+    app.on_press(DummyEvent(120, 20))
+    app.on_release(DummyEvent(180, 80))
+    assert app.image.getpixel((150, 50)) == (255, 0, 0)    # Interior filled red
+    assert app.image.getpixel((120, 50)) == (0, 0, 0)      # Border stays black
+
+    root.destroy()

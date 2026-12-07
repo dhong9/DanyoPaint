@@ -77,6 +77,8 @@ class SimplePaintApp:
         self.height = 600
         self.bg_color = "white"
         self.brush_color = "black"
+        self.fill_color = "#93c5fd"
+        self.fill_shapes = False
         self.brush_size = 5
         self.tool = "brush"
         self.current_shape = "rectangle"
@@ -149,13 +151,18 @@ class SimplePaintApp:
         elif name == "save":
             d.rectangle([(4, 4), (20, 20)], outline=fg, width=2)
             d.rectangle([(7, 4), (17, 10)], fill=fg)
+        elif name == "fill_toggle":
+            d.rectangle([(4, 6), (20, 18)], outline=fg, width=2)
+            d.rectangle([(6, 8), (18, 16)], fill="#93c5fd")
+        elif name == "color":
+            d.ellipse([(4, 4), (20, 20)], fill="#3b82f6", outline=fg, width=2)
 
         return ImageTk.PhotoImage(img, master=self.root)
 
     def _build_icons(self):
         names = [
             "brush", "eraser", "fill", "line", "rectangle", "oval",
-            "triangle", "diamond", "color", "undo", "redo", "clear", "save"
+            "triangle", "diamond", "fill_toggle", "color", "undo", "redo", "clear", "save"
         ]
         for name in names:
             self.icons[name] = self._make_icon(name)
@@ -200,6 +207,35 @@ class SimplePaintApp:
         self.shape_btn.pack(side=tk.LEFT, padx=2)
         self.shape_tooltip = ToolTip(self.shape_btn, "Shapes (Rectangle)")
         self.tool_buttons["shape"] = self.shape_btn
+
+        # Shape Fill Toggle Button (right after self.shape_btn)
+        self.fill_toggle_btn = tk.Button(
+            toolbar,
+            image=self.icons["fill_toggle"],
+            command=self.toggle_shape_fill,
+            width=32,
+            height=32,
+            bg="#e8e8e8",
+            relief=tk.RAISED,
+        )
+        self.fill_toggle_btn.pack(side=tk.LEFT, padx=2)
+        self.fill_toggle_tip = ToolTip(self.fill_toggle_btn, "Shape Fill: Off (Outline Only)")
+
+        # Primary (Brush / Outline) Color Swatch
+        self.color_swatch = tk.Label(
+            toolbar, bg=self.brush_color, width=3, height=2, relief=tk.SUNKEN, borderwidth=1, cursor="hand2"
+        )
+        self.color_swatch.pack(side=tk.LEFT, padx=(10, 2))
+        self.color_swatch.bind("<Button-1>", lambda _e: self.choose_color())
+        ToolTip(self.color_swatch, "Outline / Brush Color (Click to Change)")
+
+        # Secondary (Shape Fill) Color Swatch
+        self.fill_swatch = tk.Label(
+            toolbar, bg=self.fill_color, width=3, height=2, relief=tk.SUNKEN, borderwidth=1, cursor="hand2"
+        )
+        self.fill_swatch.pack(side=tk.LEFT, padx=2)
+        self.fill_swatch.bind("<Button-1>", lambda _e: self.choose_fill_color())
+        ToolTip(self.fill_swatch, "Shape Fill Color (Click to Change)")
 
         self.shape_menu = tk.Menu(self.root, tearoff=0)
         for shape_key, shape_label in self.SHAPES:
@@ -514,6 +550,90 @@ class SimplePaintApp:
         )
         if file_path:
             self.image.save(file_path)
+    
+    def choose_color(self):
+        _, color = colorchooser.askcolor(initialcolor=self.brush_color, title="Pick Outline / Brush Color")
+        if color:
+            self.brush_color = color
+            self.color_swatch.config(bg=color)
+            if self.tool == "eraser":
+                self.set_tool("brush")
+
+    def choose_fill_color(self):
+        _, color = colorchooser.askcolor(initialcolor=self.fill_color, title="Pick Shape Fill Color")
+        if color:
+            self.fill_color = color
+            self.fill_swatch.config(bg=color)
+            if not self.fill_shapes:
+                self.toggle_shape_fill()
+
+    def toggle_shape_fill(self):
+        self.fill_shapes = not self.fill_shapes
+        if self.fill_shapes:
+            self.fill_toggle_btn.config(relief=tk.SUNKEN, bg="#d0d7de")
+            self.fill_toggle_tip.text = "Shape Fill: On (Outline + Fill)"
+        else:
+            self.fill_toggle_btn.config(relief=tk.RAISED, bg="#e8e8e8")
+            self.fill_toggle_tip.text = "Shape Fill: Off (Outline Only)"
+    
+    def _draw_shape_preview(self, x1, y1):
+        if self.preview_id is not None:
+            self.canvas.delete(self.preview_id)
+
+        x0, y0 = self.start_x, self.start_y
+        tk_fill = self.fill_color if self.fill_shapes else ""
+
+        if self.tool == "line":
+            self.preview_id = self.canvas.create_line(
+                x0, y0, x1, y1, fill=self.brush_color, width=self.brush_size
+            )
+        elif self.tool == "rectangle":
+            self.preview_id = self.canvas.create_rectangle(
+                x0, y0, x1, y1, outline=self.brush_color, fill=tk_fill, width=self.brush_size
+            )
+        elif self.tool == "oval":
+            self.preview_id = self.canvas.create_oval(
+                x0, y0, x1, y1, outline=self.brush_color, fill=tk_fill, width=self.brush_size
+            )
+        elif self.tool in ("triangle", "diamond"):
+            pts = self._shape_points(x0, y0, x1, y1)
+            self.preview_id = self.canvas.create_polygon(
+                pts, outline=self.brush_color, fill=tk_fill, width=self.brush_size
+            )
+
+    def _commit_shape(self, x0, y0, x1, y1):
+        tk_fill = self.fill_color if self.fill_shapes else ""
+        pil_fill = self.fill_color if self.fill_shapes else None
+
+        if self.tool == "line":
+            self.canvas.create_line(
+                x0, y0, x1, y1, fill=self.brush_color, width=self.brush_size
+            )
+            self.draw.line([x0, y0, x1, y1], fill=self.brush_color, width=self.brush_size)
+        elif self.tool == "rectangle":
+            self.canvas.create_rectangle(
+                x0, y0, x1, y1, outline=self.brush_color, fill=tk_fill, width=self.brush_size
+            )
+            left, right = sorted([x0, x1])
+            top, bottom = sorted([y0, y1])
+            self.draw.rectangle(
+                [left, top, right, bottom], outline=self.brush_color, fill=pil_fill, width=self.brush_size
+            )
+        elif self.tool == "oval":
+            self.canvas.create_oval(
+                x0, y0, x1, y1, outline=self.brush_color, fill=tk_fill, width=self.brush_size
+            )
+            left, right = sorted([x0, x1])
+            top, bottom = sorted([y0, y1])
+            self.draw.ellipse(
+                [left, top, right, bottom], outline=self.brush_color, fill=pil_fill, width=self.brush_size
+            )
+        elif self.tool in ("triangle", "diamond"):
+            pts = self._shape_points(x0, y0, x1, y1)
+            self.canvas.create_polygon(
+                pts, outline=self.brush_color, fill=tk_fill, width=self.brush_size
+            )
+            self.draw.polygon(pts, outline=self.brush_color, fill=pil_fill, width=self.brush_size)
 
 if __name__ == "__main__":
     root = tk.Tk()
