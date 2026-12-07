@@ -60,8 +60,15 @@ class ToolTip:
         if self.tip_window is not None:
             self.tip_window.destroy()
             self.tip_window = None
-    
+
 class SimplePaintApp:
+    SHAPES = [
+        ("rectangle", "Rectangle"),
+        ("oval", "Oval"),
+        ("triangle", "Triangle"),
+        ("diamond", "Diamond"),
+    ]
+
     def __init__(self, root):
         self.root = root
         self.root.title("Simple Desktop Paint")
@@ -72,6 +79,7 @@ class SimplePaintApp:
         self.brush_color = "black"
         self.brush_size = 5
         self.tool = "brush"
+        self.current_shape = "rectangle"
 
         self.start_x = None
         self.start_y = None
@@ -102,7 +110,7 @@ class SimplePaintApp:
         self.root.bind("<Control-Y>", self.redo)
         self.root.bind("<Control-Shift-Z>", self.redo)
         self.root.bind("<Control-Shift-z>", self.redo)
-    
+
     def _make_icon(self, name, size=24):
         img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
         d = ImageDraw.Draw(img)
@@ -119,6 +127,10 @@ class SimplePaintApp:
             d.rectangle([(4, 6), (20, 18)], outline=fg, width=2)
         elif name == "oval":
             d.ellipse([(4, 6), (20, 18)], outline=fg, width=2)
+        elif name == "triangle":
+            d.polygon([(12, 5), (4, 19), (20, 19)], outline=fg, width=2)
+        elif name == "diamond":
+            d.polygon([(12, 4), (20, 12), (12, 20), (4, 12)], outline=fg, width=2)
         elif name == "color":
             d.ellipse([(4, 4), (20, 20)], fill="#3b82f6", outline=fg, width=2)
         elif name == "undo":
@@ -139,11 +151,11 @@ class SimplePaintApp:
     def _build_icons(self):
         names = [
             "brush", "eraser", "line", "rectangle", "oval",
-            "color", "undo", "redo", "clear", "save"
+            "triangle", "diamond", "color", "undo", "redo", "clear", "save"
         ]
         for name in names:
             self.icons[name] = self._make_icon(name)
-    
+
     def _build_toolbar(self):
         toolbar = tk.Frame(self.root, bg="#f0f0f0", padx=6, pady=6)
         toolbar.pack(side=tk.TOP, fill=tk.X)
@@ -152,8 +164,6 @@ class SimplePaintApp:
             ("brush", "Brush"),
             ("eraser", "Eraser"),
             ("line", "Line"),
-            ("rectangle", "Rectangle"),
-            ("oval", "Oval"),
         ]
         for tool_name, tip_text in tools:
             btn = tk.Button(
@@ -168,6 +178,31 @@ class SimplePaintApp:
             btn.pack(side=tk.LEFT, padx=2)
             ToolTip(btn, tip_text)
             self.tool_buttons[tool_name] = btn
+
+        # Compact Shapes Dropdown Button
+        self.shape_btn = tk.Button(
+            toolbar,
+            image=self.icons[self.current_shape],
+            text="▾",
+            compound=tk.RIGHT,
+            command=self._open_shape_menu,
+            width=44,
+            height=32,
+            bg="#e8e8e8",
+            activebackground="#d0d7de",
+        )
+        self.shape_btn.pack(side=tk.LEFT, padx=2)
+        self.shape_tooltip = ToolTip(self.shape_btn, "Shapes (Rectangle)")
+        self.tool_buttons["shape"] = self.shape_btn
+
+        self.shape_menu = tk.Menu(self.root, tearoff=0)
+        for shape_key, shape_label in self.SHAPES:
+            self.shape_menu.add_command(
+                label=f" {shape_label}",
+                image=self.icons[shape_key],
+                compound=tk.LEFT,
+                command=lambda s=shape_key: self.set_tool(s),
+            )
 
         color_btn = tk.Button(
             toolbar,
@@ -244,6 +279,11 @@ class SimplePaintApp:
         save_btn.pack(side=tk.LEFT, padx=2)
         ToolTip(save_btn, "Save Image")
 
+    def _open_shape_menu(self):
+        x = self.shape_btn.winfo_rootx()
+        y = self.shape_btn.winfo_rooty() + self.shape_btn.winfo_height()
+        self.shape_menu.tk_popup(x, y)
+
     def _build_canvas(self):
         self.canvas = tk.Canvas(
             self.root,
@@ -260,8 +300,17 @@ class SimplePaintApp:
 
     def set_tool(self, tool_name):
         self.tool = tool_name
+        shape_names = {s[0]: s[1] for s in self.SHAPES}
+        is_shape = tool_name in shape_names
+
+        if is_shape:
+            self.current_shape = tool_name
+            self.shape_btn.config(image=self.icons[tool_name])
+            self.shape_tooltip.text = f"Shapes ({shape_names[tool_name]})"
+
+        active_key = "shape" if is_shape else tool_name
         for name, btn in self.tool_buttons.items():
-            if name == tool_name:
+            if name == active_key:
                 btn.config(relief=tk.SUNKEN, bg="#d0d7de")
             else:
                 btn.config(relief=tk.RAISED, bg="#e8e8e8")
@@ -306,7 +355,7 @@ class SimplePaintApp:
         self.undo_stack.append(self.image.copy())
         next_img = self.redo_stack.pop()
         self._restore_image(next_img)
-
+    
     def on_press(self, event):
         self._save_state()
         self.start_x = event.x
@@ -354,7 +403,8 @@ class SimplePaintApp:
         if self.start_x is None or self.start_y is None:
             return
 
-        if self.tool in ("line", "rectangle", "oval"):
+        shape_tools = {"line", "rectangle", "oval", "triangle", "diamond"}
+        if self.tool in shape_tools:
             if self.preview_id is not None:
                 self.canvas.delete(self.preview_id)
                 self.preview_id = None
@@ -362,7 +412,19 @@ class SimplePaintApp:
 
         self.start_x = None
         self.start_y = None
-    
+
+    def _shape_points(self, x0, y0, x1, y1):
+        left, right = sorted([x0, x1])
+        top, bottom = sorted([y0, y1])
+        mid_x = (left + right) / 2
+        mid_y = (top + bottom) / 2
+
+        if self.tool == "triangle":
+            return [(mid_x, top), (left, bottom), (right, bottom)]
+        if self.tool == "diamond":
+            return [(mid_x, top), (right, mid_y), (mid_x, bottom), (left, mid_y)]
+        return []
+
     def _draw_shape_preview(self, x1, y1):
         if self.preview_id is not None:
             self.canvas.delete(self.preview_id)
@@ -379,6 +441,11 @@ class SimplePaintApp:
         elif self.tool == "oval":
             self.preview_id = self.canvas.create_oval(
                 x0, y0, x1, y1, outline=self.brush_color, width=self.brush_size
+            )
+        elif self.tool in ("triangle", "diamond"):
+            pts = self._shape_points(x0, y0, x1, y1)
+            self.preview_id = self.canvas.create_polygon(
+                pts, outline=self.brush_color, fill="", width=self.brush_size
             )
 
     def _commit_shape(self, x0, y0, x1, y1):
@@ -405,6 +472,12 @@ class SimplePaintApp:
             self.draw.ellipse(
                 [left, top, right, bottom], outline=self.brush_color, width=self.brush_size
             )
+        elif self.tool in ("triangle", "diamond"):
+            pts = self._shape_points(x0, y0, x1, y1)
+            self.canvas.create_polygon(
+                pts, outline=self.brush_color, fill="", width=self.brush_size
+            )
+            self.draw.polygon(pts, outline=self.brush_color, width=self.brush_size)
     
     def clear_canvas(self):
         self._save_state()

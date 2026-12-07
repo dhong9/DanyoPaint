@@ -88,3 +88,23 @@ def test_undo_and_redo():
     assert app.image.getpixel((125, 100)) == (255, 0, 0)
 
     root.destroy()
+
+def test_shape_dropdown_selection():
+    root = tk.Tk()
+    app = SimplePaintApp(root)
+
+    # Select triangle from shapes dropdown
+    app.set_tool("triangle")
+    assert app.tool == "triangle"
+    assert app.current_shape == "triangle"
+    assert app.tool_buttons["shape"].cget("relief") == tk.SUNKEN
+    assert app.tool_buttons["brush"].cget("relief") == tk.RAISED
+    assert app.shape_tooltip.text == "Shapes (Triangle)"
+
+    # Draw a triangle and verify pixel on bottom edge
+    app.brush_color = "#0000ff"
+    app.on_press(DummyEvent(100, 100))
+    app.on_release(DummyEvent(200, 200))
+    assert app.image.getpixel((150, 200)) == (0, 0, 255)
+
+    root.destroy()
