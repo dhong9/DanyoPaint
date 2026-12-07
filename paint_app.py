@@ -1,6 +1,6 @@
 import tkinter as tk
 from tkinter import colorchooser, filedialog
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageTk
 
 
 class SimplePaintApp:
@@ -18,39 +18,72 @@ class SimplePaintApp:
         self.start_x = None
         self.start_y = None
         self.preview_id = None
+        self.icons = {}
 
         # Off-screen Pillow image for clean PNG/JPEG export
         self.image = Image.new("RGB", (self.width, self.height), self.bg_color)
         self.draw = ImageDraw.Draw(self.image)
 
+        self._build_icons()
         self._build_toolbar()
         self._build_canvas()
+
+    def _make_icon(self, name, size=24):
+        img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+        d = ImageDraw.Draw(img)
+        fg = "#222222"
+
+        if name == "brush":
+            d.line([(5, 19), (18, 6)], fill=fg, width=3)
+            d.ellipse([(3, 17), (8, 22)], fill=fg)
+        elif name == "eraser":
+            d.polygon([(6, 15), (14, 7), (20, 13), (12, 21)], outline=fg, fill="#f2a6a6")
+        elif name == "line":
+            d.line([(4, 20), (20, 4)], fill=fg, width=2)
+        elif name == "rectangle":
+            d.rectangle([(4, 6), (20, 18)], outline=fg, width=2)
+        elif name == "oval":
+            d.ellipse([(4, 6), (20, 18)], outline=fg, width=2)
+        elif name == "color":
+            d.ellipse([(4, 4), (20, 20)], fill="#3b82f6", outline=fg, width=2)
+        elif name == "clear":
+            d.line([(6, 6), (18, 18)], fill="#dc2626", width=3)
+            d.line([(18, 6), (6, 18)], fill="#dc2626", width=3)
+        elif name == "save":
+            d.rectangle([(4, 4), (20, 20)], outline=fg, width=2)
+            d.rectangle([(7, 4), (17, 10)], fill=fg)
+
+        return ImageTk.PhotoImage(img, master=self.root)
+
+    def _build_icons(self):
+        names = ["brush", "eraser", "line", "rectangle", "oval", "color", "clear", "save"]
+        for name in names:
+            self.icons[name] = self._make_icon(name)
 
     def _build_toolbar(self):
         toolbar = tk.Frame(self.root, bg="#f0f0f0", padx=6, pady=6)
         toolbar.pack(side=tk.TOP, fill=tk.X)
 
-        tools = [
-            ("Brush", "brush"),
-            ("Eraser", "eraser"),
-            ("Line", "line"),
-            ("Rectangle", "rectangle"),
-            ("Oval", "oval"),
-        ]
-        for label, tool_name in tools:
+        tools = ["brush", "eraser", "line", "rectangle", "oval"]
+        for tool_name in tools:
             tk.Button(
                 toolbar,
-                text=label,
+                image=self.icons[tool_name],
                 command=lambda t=tool_name: self.set_tool(t),
-                width=9,
+                width=32,
+                height=32,
             ).pack(side=tk.LEFT, padx=2)
 
-        tk.Button(toolbar, text="Color", command=self.choose_color, width=7).pack(
-            side=tk.LEFT, padx=(10, 2)
-        )
+        tk.Button(
+            toolbar,
+            image=self.icons["color"],
+            command=self.choose_color,
+            width=32,
+            height=32,
+        ).pack(side=tk.LEFT, padx=(10, 2))
 
         self.color_swatch = tk.Label(
-            toolbar, bg=self.brush_color, width=3, relief=tk.SUNKEN, borderwidth=1
+            toolbar, bg=self.brush_color, width=3, height=2, relief=tk.SUNKEN, borderwidth=1
         )
         self.color_swatch.pack(side=tk.LEFT, padx=2)
 
@@ -67,12 +100,21 @@ class SimplePaintApp:
         self.size_scale.set(self.brush_size)
         self.size_scale.pack(side=tk.LEFT)
 
-        tk.Button(toolbar, text="Clear", command=self.clear_canvas, width=7).pack(
-            side=tk.LEFT, padx=(10, 2)
-        )
-        tk.Button(toolbar, text="Save", command=self.save_image, width=7).pack(
-            side=tk.LEFT, padx=2
-        )
+        tk.Button(
+            toolbar,
+            image=self.icons["clear"],
+            command=self.clear_canvas,
+            width=32,
+            height=32,
+        ).pack(side=tk.LEFT, padx=(10, 2))
+
+        tk.Button(
+            toolbar,
+            image=self.icons["save"],
+            command=self.save_image,
+            width=32,
+            height=32,
+        ).pack(side=tk.LEFT, padx=2)
 
     def _build_canvas(self):
         self.canvas = tk.Canvas(
