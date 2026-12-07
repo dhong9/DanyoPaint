@@ -67,3 +67,24 @@ def test_tooltip_shows_and_hides():
     assert tip.tip_window is None
 
     root.destroy()
+
+def test_undo_and_redo():
+    root = tk.Tk()
+    app = SimplePaintApp(root)
+
+    # Draw a red stroke
+    app.brush_color = "#ff0000"
+    app.on_press(DummyEvent(100, 100))
+    app.on_drag(DummyEvent(150, 100))
+    app.on_release(DummyEvent(150, 100))
+    assert app.image.getpixel((125, 100)) == (255, 0, 0)
+
+    # Undo restores white canvas
+    app.undo()
+    assert app.image.getpixel((125, 100)) == (255, 255, 255)
+
+    # Redo restores red stroke
+    app.redo()
+    assert app.image.getpixel((125, 100)) == (255, 0, 0)
+
+    root.destroy()

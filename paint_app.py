@@ -2,9 +2,8 @@ import tkinter as tk
 from tkinter import colorchooser, filedialog
 from PIL import Image, ImageDraw, ImageTk
 
-
 class ToolTip:
-    def __init__(self, widget, text, delay=400):
+    def __init__(self, widget, text, delay=300):
         self.widget = widget
         self.text = text
         self.delay = delay
@@ -27,30 +26,41 @@ class ToolTip:
     def _show(self):
         if self.tip_window is not None:
             return
-        x = self.widget.winfo_rootx() + 6
-        y = self.widget.winfo_rooty() + self.widget.winfo_height() + 4
 
         self.tip_window = tk.Toplevel(self.widget)
         self.tip_window.wm_overrideredirect(True)
-        self.tip_window.wm_geometry(f"+{x}+{y}")
 
         label = tk.Label(
             self.tip_window,
             text=self.text,
-            bg="#222222",
-            fg="#ffffff",
-            font=("TkDefaultFont", 9),
+            bg="#ffffe0",
+            fg="#000000",
+            relief=tk.SOLID,
+            borderwidth=1,
+            font=("Segoe UI", 9),
             padx=6,
             pady=2,
         )
         label.pack()
+        self.tip_window.update_idletasks()
+
+        screen_w = self.widget.winfo_screenwidth()
+        screen_h = self.widget.winfo_screenheight()
+        tip_w = self.tip_window.winfo_reqwidth()
+        tip_h = self.tip_window.winfo_reqheight()
+
+        x = max(0, min(self.widget.winfo_rootx() + 8, screen_w - tip_w - 4))
+        y = max(0, min(self.widget.winfo_rooty() + self.widget.winfo_height() + 4, screen_h - tip_h - 4))
+
+        self.tip_window.wm_geometry(f"+{x}+{y}")
+        self.tip_window.lift()
 
     def _hide(self, _event=None):
         self._cancel()
         if self.tip_window is not None:
             self.tip_window.destroy()
             self.tip_window = None
-
+    
 class SimplePaintApp:
     def __init__(self, root):
         self.root = root
@@ -69,6 +79,12 @@ class SimplePaintApp:
         self.icons = {}
         self.tool_buttons = {}
 
+        # Undo / Redo state
+        self.undo_stack = []
+        self.redo_stack = []
+        self.max_history = 30
+        self.canvas_photo = None
+
         # Off-screen Pillow image for clean PNG/JPEG export
         self.image = Image.new("RGB", (self.width, self.height), self.bg_color)
         self.draw = ImageDraw.Draw(self.image)
@@ -76,7 +92,16 @@ class SimplePaintApp:
         self._build_icons()
         self._build_toolbar()
         self._build_canvas()
+        self._bind_shortcuts()
         self.set_tool(self.tool)
+
+    def _bind_shortcuts(self):
+        self.root.bind("<Control-z>", self.undo)
+        self.root.bind("<Control-Z>", self.undo)
+        self.root.bind("<Control-y>", self.redo)
+        self.root.bind("<Control-Y>", self.redo)
+        self.root.bind("<Control-Shift-Z>", self.redo)
+        self.root.bind("<Control-Shift-z>", self.redo)
     
     def _make_icon(self, name, size=24):
         img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
@@ -96,6 +121,12 @@ class SimplePaintApp:
             d.ellipse([(4, 6), (20, 18)], outline=fg, width=2)
         elif name == "color":
             d.ellipse([(4, 4), (20, 20)], fill="#3b82f6", outline=fg, width=2)
+        elif name == "undo":
+            d.arc([(6, 8), (19, 19)], start=270, end=160, fill=fg, width=2)
+            d.polygon([(5, 10), (10, 6), (10, 14)], fill=fg)
+        elif name == "redo":
+            d.arc([(5, 8), (18, 19)], start=20, end=270, fill=fg, width=2)
+            d.polygon([(19, 10), (14, 6), (14, 14)], fill=fg)
         elif name == "clear":
             d.line([(6, 6), (18, 18)], fill="#dc2626", width=3)
             d.line([(18, 6), (6, 18)], fill="#dc2626", width=3)
@@ -106,7 +137,10 @@ class SimplePaintApp:
         return ImageTk.PhotoImage(img, master=self.root)
 
     def _build_icons(self):
-        names = ["brush", "eraser", "line", "rectangle", "oval", "color", "clear", "save"]
+        names = [
+            "brush", "eraser", "line", "rectangle", "oval",
+            "color", "undo", "redo", "clear", "save"
+        ]
         for name in names:
             self.icons[name] = self._make_icon(name)
     
@@ -166,6 +200,28 @@ class SimplePaintApp:
         self.size_scale.pack(side=tk.LEFT)
         ToolTip(self.size_scale, "Brush Size (1–40 px)")
 
+        undo_btn = tk.Button(
+            toolbar,
+            image=self.icons["undo"],
+            command=self.undo,
+            width=32,
+            height=32,
+            bg="#e8e8e8",
+        )
+        undo_btn.pack(side=tk.LEFT, padx=(10, 2))
+        ToolTip(undo_btn, "Undo (Ctrl+Z)")
+
+        redo_btn = tk.Button(
+            toolbar,
+            image=self.icons["redo"],
+            command=self.redo,
+            width=32,
+            height=32,
+            bg="#e8e8e8",
+        )
+        redo_btn.pack(side=tk.LEFT, padx=2)
+        ToolTip(redo_btn, "Redo (Ctrl+Y)")
+
         clear_btn = tk.Button(
             toolbar,
             image=self.icons["clear"],
@@ -187,7 +243,7 @@ class SimplePaintApp:
         )
         save_btn.pack(side=tk.LEFT, padx=2)
         ToolTip(save_btn, "Save Image")
-    
+
     def _build_canvas(self):
         self.canvas = tk.Canvas(
             self.root,
@@ -223,8 +279,36 @@ class SimplePaintApp:
 
     def _active_color(self):
         return self.bg_color if self.tool == "eraser" else self.brush_color
-    
+
+    def _save_state(self):
+        self.undo_stack.append(self.image.copy())
+        if len(self.undo_stack) > self.max_history:
+            self.undo_stack.pop(0)
+        self.redo_stack.clear()
+
+    def _restore_image(self, img):
+        self.image = img.copy()
+        self.draw = ImageDraw.Draw(self.image)
+        self.canvas.delete("all")
+        self.canvas_photo = ImageTk.PhotoImage(self.image, master=self.root)
+        self.canvas.create_image(0, 0, anchor=tk.NW, image=self.canvas_photo)
+
+    def undo(self, _event=None):
+        if not self.undo_stack:
+            return
+        self.redo_stack.append(self.image.copy())
+        previous = self.undo_stack.pop()
+        self._restore_image(previous)
+
+    def redo(self, _event=None):
+        if not self.redo_stack:
+            return
+        self.undo_stack.append(self.image.copy())
+        next_img = self.redo_stack.pop()
+        self._restore_image(next_img)
+
     def on_press(self, event):
+        self._save_state()
         self.start_x = event.x
         self.start_y = event.y
 
@@ -321,8 +405,9 @@ class SimplePaintApp:
             self.draw.ellipse(
                 [left, top, right, bottom], outline=self.brush_color, width=self.brush_size
             )
-
+    
     def clear_canvas(self):
+        self._save_state()
         self.canvas.delete("all")
         self.image = Image.new("RGB", (self.width, self.height), self.bg_color)
         self.draw = ImageDraw.Draw(self.image)
@@ -334,7 +419,6 @@ class SimplePaintApp:
         )
         if file_path:
             self.image.save(file_path)
-
 
 if __name__ == "__main__":
     root = tk.Tk()
