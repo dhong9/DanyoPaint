@@ -1,0 +1,76 @@
+name: Test and Build Desktop App
+
+on:
+  push:
+    branches: [ master ]
+  pull_request:
+    branches: [ master ]
+
+permissions:
+  contents: write  # Required to create/update GitHub Releases on branch pushes
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies (including Tkinter & Xvfb)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-tk xvfb
+          pip install -r requirements.txt
+
+      - name: Run headless GUI tests
+        run: xvfb-run -a pytest
+
+  build-and-release:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    strategy:
+      matrix:
+        include:
+          - os: windows-latest
+            built_path: dist/SimplePaint.exe
+          - os: ubuntu-latest
+            built_path: dist/SimplePaint
+          - os: macos-latest
+            built_path: dist/SimplePaint.zip
+
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Linux Tkinter support
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-tk
+
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+
+      - name: Build standalone executable with PyInstaller
+        run: pyinstaller --onefile --windowed --name SimplePaint paint_app.py
+
+      - name: Zip macOS .app bundle
+        if: runner.os == 'macOS'
+        run: cd dist && zip -r SimplePaint.zip SimplePaint.app
+
+      - name: Upload to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Latest Build (${{ github.sha }})
+          make_latest: true
+          files: ${{ matrix.built_path }}

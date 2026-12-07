@@ -1,0 +1,223 @@
+import tkinter as tk
+from tkinter import colorchooser, filedialog
+from PIL import Image, ImageDraw
+
+
+class SimplePaintApp:
+    def __init__(self, root):
+        self.root = root
+        self.root.title("Simple Desktop Paint")
+
+        self.width = 900
+        self.height = 600
+        self.bg_color = "white"
+        self.brush_color = "black"
+        self.brush_size = 5
+        self.tool = "brush"
+
+        self.start_x = None
+        self.start_y = None
+        self.preview_id = None
+
+        # Off-screen Pillow image for clean PNG/JPEG export
+        self.image = Image.new("RGB", (self.width, self.height), self.bg_color)
+        self.draw = ImageDraw.Draw(self.image)
+
+        self._build_toolbar()
+        self._build_canvas()
+
+    def _build_toolbar(self):
+        toolbar = tk.Frame(self.root, bg="#f0f0f0", padx=6, pady=6)
+        toolbar.pack(side=tk.TOP, fill=tk.X)
+
+        tools = [
+            ("Brush", "brush"),
+            ("Eraser", "eraser"),
+            ("Line", "line"),
+            ("Rectangle", "rectangle"),
+            ("Oval", "oval"),
+        ]
+        for label, tool_name in tools:
+            tk.Button(
+                toolbar,
+                text=label,
+                command=lambda t=tool_name: self.set_tool(t),
+                width=9,
+            ).pack(side=tk.LEFT, padx=2)
+
+        tk.Button(toolbar, text="Color", command=self.choose_color, width=7).pack(
+            side=tk.LEFT, padx=(10, 2)
+        )
+
+        self.color_swatch = tk.Label(
+            toolbar, bg=self.brush_color, width=3, relief=tk.SUNKEN, borderwidth=1
+        )
+        self.color_swatch.pack(side=tk.LEFT, padx=2)
+
+        tk.Label(toolbar, text="Size:", bg="#f0f0f0").pack(side=tk.LEFT, padx=(10, 2))
+        self.size_scale = tk.Scale(
+            toolbar,
+            from_=1,
+            to=40,
+            orient=tk.HORIZONTAL,
+            command=self.change_size,
+            bg="#f0f0f0",
+            length=110,
+        )
+        self.size_scale.set(self.brush_size)
+        self.size_scale.pack(side=tk.LEFT)
+
+        tk.Button(toolbar, text="Clear", command=self.clear_canvas, width=7).pack(
+            side=tk.LEFT, padx=(10, 2)
+        )
+        tk.Button(toolbar, text="Save", command=self.save_image, width=7).pack(
+            side=tk.LEFT, padx=2
+        )
+
+    def _build_canvas(self):
+        self.canvas = tk.Canvas(
+            self.root,
+            width=self.width,
+            height=self.height,
+            bg=self.bg_color,
+            highlightthickness=0,
+        )
+        self.canvas.pack(fill=tk.BOTH, expand=True)
+
+        self.canvas.bind("<ButtonPress-1>", self.on_press)
+        self.canvas.bind("<B1-Motion>", self.on_drag)
+        self.canvas.bind("<ButtonRelease-1>", self.on_release)
+
+    def set_tool(self, tool_name):
+        self.tool = tool_name
+
+    def choose_color(self):
+        _, color = colorchooser.askcolor(initialcolor=self.brush_color, title="Pick Color")
+        if color:
+            self.brush_color = color
+            self.color_swatch.config(bg=color)
+            if self.tool == "eraser":
+                self.tool = "brush"
+
+    def change_size(self, value):
+        self.brush_size = int(value)
+
+    def _active_color(self):
+        return self.bg_color if self.tool == "eraser" else self.brush_color
+
+    def on_press(self, event):
+        self.start_x = event.x
+        self.start_y = event.y
+
+        if self.tool in ("brush", "eraser"):
+            color = self._active_color()
+            r = self.brush_size / 2
+            self.canvas.create_oval(
+                event.x - r, event.y - r, event.x + r, event.y + r,
+                fill=color, outline=color
+            )
+            self.draw.ellipse(
+                [event.x - r, event.y - r, event.x + r, event.y + r],
+                fill=color, outline=color
+            )
+
+    def on_drag(self, event):
+        if self.start_x is None or self.start_y is None:
+            return
+
+        if self.tool in ("brush", "eraser"):
+            color = self._active_color()
+            self.canvas.create_line(
+                self.start_x,
+                self.start_y,
+                event.x,
+                event.y,
+                fill=color,
+                width=self.brush_size,
+                capstyle=tk.ROUND,
+                smooth=True,
+            )
+            self.draw.line(
+                [self.start_x, self.start_y, event.x, event.y],
+                fill=color,
+                width=self.brush_size,
+            )
+            self.start_x = event.x
+            self.start_y = event.y
+        else:
+            self._draw_shape_preview(event.x, event.y)
+
+    def on_release(self, event):
+        if self.start_x is None or self.start_y is None:
+            return
+
+        if self.tool in ("line", "rectangle", "oval"):
+            if self.preview_id is not None:
+                self.canvas.delete(self.preview_id)
+                self.preview_id = None
+            self._commit_shape(self.start_x, self.start_y, event.x, event.y)
+
+        self.start_x = None
+        self.start_y = None
+
+    def _draw_shape_preview(self, x1, y1):
+        if self.preview_id is not None:
+            self.canvas.delete(self.preview_id)
+
+        x0, y0 = self.start_x, self.start_y
+        if self.tool == "line":
+            self.preview_id = self.canvas.create_line(
+                x0, y0, x1, y1, fill=self.brush_color, width=self.brush_size
+            )
+        elif self.tool == "rectangle":
+            self.preview_id = self.canvas.create_rectangle(
+                x0, y0, x1, y1, outline=self.brush_color, width=self.brush_size
+            )
+        elif self.tool == "oval":
+            self.preview_id = self.canvas.create_oval(
+                x0, y0, x1, y1, outline=self.brush_color, width=self.brush_size
+            )
+
+    def _commit_shape(self, x0, y0, x1, y1):
+        if self.tool == "line":
+            self.canvas.create_line(
+                x0, y0, x1, y1, fill=self.brush_color, width=self.brush_size
+            )
+            self.draw.line([x0, y0, x1, y1], fill=self.brush_color, width=self.brush_size)
+        elif self.tool == "rectangle":
+            self.canvas.create_rectangle(
+                x0, y0, x1, y1, outline=self.brush_color, width=self.brush_size
+            )
+            left, right = sorted([x0, x1])
+            top, bottom = sorted([y0, y1])
+            self.draw.rectangle(
+                [left, top, right, bottom], outline=self.brush_color, width=self.brush_size
+            )
+        elif self.tool == "oval":
+            self.canvas.create_oval(
+                x0, y0, x1, y1, outline=self.brush_color, width=self.brush_size
+            )
+            left, right = sorted([x0, x1])
+            top, bottom = sorted([y0, y1])
+            self.draw.ellipse(
+                [left, top, right, bottom], outline=self.brush_color, width=self.brush_size
+            )
+
+    def clear_canvas(self):
+        self.canvas.delete("all")
+        self.image = Image.new("RGB", (self.width, self.height), self.bg_color)
+        self.draw = ImageDraw.Draw(self.image)
+
+    def save_image(self):
+        file_path = filedialog.asksaveasfilename(
+            defaultextension=".png",
+            filetypes=[("PNG files", "*.png"), ("JPEG files", "*.jpg;*.jpeg")],
+        )
+        if file_path:
+            self.image.save(file_path)
+
+
+if __name__ == "__main__":
+    root = tk.Tk()
+    app = SimplePaintApp(root)
+    root.mainloop()
