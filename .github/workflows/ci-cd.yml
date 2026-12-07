@@ -44,12 +44,12 @@ jobs:
 
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
-          python-version: '3.12'
+          python-version: '3.15'
 
       - name: Install Linux Tkinter support
         if: runner.os == 'Linux'
@@ -68,7 +68,7 @@ jobs:
         run: cd dist && zip -r SimplePaint.zip SimplePaint.app
 
       - name: Upload to GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: latest
           name: Latest Build (${{ github.sha }})
