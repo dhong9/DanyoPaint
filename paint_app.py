@@ -19,6 +19,7 @@ class SimplePaintApp:
         self.start_y = None
         self.preview_id = None
         self.icons = {}
+        self.tool_buttons = {}
 
         # Off-screen Pillow image for clean PNG/JPEG export
         self.image = Image.new("RGB", (self.width, self.height), self.bg_color)
@@ -27,6 +28,7 @@ class SimplePaintApp:
         self._build_icons()
         self._build_toolbar()
         self._build_canvas()
+        self.set_tool(self.tool)
 
     def _make_icon(self, name, size=24):
         img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
@@ -66,13 +68,17 @@ class SimplePaintApp:
 
         tools = ["brush", "eraser", "line", "rectangle", "oval"]
         for tool_name in tools:
-            tk.Button(
+            btn = tk.Button(
                 toolbar,
                 image=self.icons[tool_name],
                 command=lambda t=tool_name: self.set_tool(t),
                 width=32,
                 height=32,
-            ).pack(side=tk.LEFT, padx=2)
+                bg="#e8e8e8",
+                activebackground="#d0d7de",
+            )
+            btn.pack(side=tk.LEFT, padx=2)
+            self.tool_buttons[tool_name] = btn
 
         tk.Button(
             toolbar,
@@ -80,6 +86,7 @@ class SimplePaintApp:
             command=self.choose_color,
             width=32,
             height=32,
+            bg="#e8e8e8",
         ).pack(side=tk.LEFT, padx=(10, 2))
 
         self.color_swatch = tk.Label(
@@ -106,6 +113,7 @@ class SimplePaintApp:
             command=self.clear_canvas,
             width=32,
             height=32,
+            bg="#e8e8e8",
         ).pack(side=tk.LEFT, padx=(10, 2))
 
         tk.Button(
@@ -114,6 +122,7 @@ class SimplePaintApp:
             command=self.save_image,
             width=32,
             height=32,
+            bg="#e8e8e8",
         ).pack(side=tk.LEFT, padx=2)
 
     def _build_canvas(self):
@@ -132,6 +141,11 @@ class SimplePaintApp:
 
     def set_tool(self, tool_name):
         self.tool = tool_name
+        for name, btn in self.tool_buttons.items():
+            if name == tool_name:
+                btn.config(relief=tk.SUNKEN, bg="#d0d7de")
+            else:
+                btn.config(relief=tk.RAISED, bg="#e8e8e8")
 
     def choose_color(self):
         _, color = colorchooser.askcolor(initialcolor=self.brush_color, title="Pick Color")
@@ -139,7 +153,7 @@ class SimplePaintApp:
             self.brush_color = color
             self.color_swatch.config(bg=color)
             if self.tool == "eraser":
-                self.tool = "brush"
+                self.set_tool("brush")
 
     def change_size(self, value):
         self.brush_size = int(value)
