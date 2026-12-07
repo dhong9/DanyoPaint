@@ -1,6 +1,6 @@
 import tkinter as tk
 from tkinter import colorchooser, filedialog
-from PIL import Image, ImageDraw, ImageTk
+from PIL import Image, ImageColor, ImageDraw, ImageTk
 
 class ToolTip:
     def __init__(self, widget, text, delay=300):
@@ -121,6 +121,10 @@ class SimplePaintApp:
             d.ellipse([(3, 17), (8, 22)], fill=fg)
         elif name == "eraser":
             d.polygon([(6, 15), (14, 7), (20, 13), (12, 21)], outline=fg, fill="#f2a6a6")
+        elif name == "fill":
+            d.polygon([(5, 12), (12, 5), (18, 11), (11, 18)], outline=fg, fill="#93c5fd")
+            d.arc([(8, 3), (15, 10)], start=180, end=0, fill=fg, width=2)
+            d.polygon([(19, 14), (17, 19), (21, 19)], fill="#3b82f6")
         elif name == "line":
             d.line([(4, 20), (20, 4)], fill=fg, width=2)
         elif name == "rectangle":
@@ -150,7 +154,7 @@ class SimplePaintApp:
 
     def _build_icons(self):
         names = [
-            "brush", "eraser", "line", "rectangle", "oval",
+            "brush", "eraser", "fill", "line", "rectangle", "oval",
             "triangle", "diamond", "color", "undo", "redo", "clear", "save"
         ]
         for name in names:
@@ -163,8 +167,10 @@ class SimplePaintApp:
         tools = [
             ("brush", "Brush"),
             ("eraser", "Eraser"),
+            ("fill", "Fill Bucket"),
             ("line", "Line"),
         ]
+
         for tool_name, tip_text in tools:
             btn = tk.Button(
                 toolbar,
@@ -356,8 +362,24 @@ class SimplePaintApp:
         next_img = self.redo_stack.pop()
         self._restore_image(next_img)
     
+    def _flood_fill(self, x, y):
+        if not (0 <= x < self.width and 0 <= y < self.height):
+            return
+        rgb = ImageColor.getrgb(self.brush_color)
+        if self.image.getpixel((x, y)) == rgb:
+            return
+        ImageDraw.floodfill(self.image, (x, y), rgb, thresh=30)
+        self._restore_image(self.image)
+
     def on_press(self, event):
         self._save_state()
+
+        if self.tool == "fill":
+            self._flood_fill(event.x, event.y)
+            self.start_x = None
+            self.start_y = None
+            return
+
         self.start_x = event.x
         self.start_y = event.y
 

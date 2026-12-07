@@ -108,3 +108,28 @@ def test_shape_dropdown_selection():
     assert app.image.getpixel((150, 200)) == (0, 0, 255)
 
     root.destroy()
+
+def test_fill_bucket_and_undo():
+    root = tk.Tk()
+    app = SimplePaintApp(root)
+
+    # Draw a black rectangle from (50, 50) to (150, 150)
+    app.set_tool("rectangle")
+    app.brush_color = "#000000"
+    app.on_press(DummyEvent(50, 50))
+    app.on_release(DummyEvent(150, 150))
+
+    # Fill inside the rectangle with green
+    app.set_tool("fill")
+    app.brush_color = "#00ff00"
+    app.on_press(DummyEvent(100, 100))
+
+    # Inside should be green; outside should remain white
+    assert app.image.getpixel((100, 100)) == (0, 255, 0)
+    assert app.image.getpixel((10, 10)) == (255, 255, 255)
+
+    # Undo should revert the fill back to white
+    app.undo()
+    assert app.image.getpixel((100, 100)) == (255, 255, 255)
+
+    root.destroy()
